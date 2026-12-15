@@ -9,6 +9,14 @@ if [ ! -f /.dockerenv ]; then exec docker exec -t elsa-toolbox bash "/workspace/
 ARGOCD_VERSION="${ARGOCD_VERSION:-v3.6.6}"
 cd /workspace
 
+echo ">> pinning the Traefik ingress controller to on-demand capacity (so a spot drain cannot take the ingress down)"
+kubectl apply -f argocd/traefik-on-demand.yaml
+for i in $(seq 1 60); do
+  [ "$(kubectl -n kube-system get deploy traefik -o jsonpath='{.spec.template.spec.nodeSelector.acme\.io/capacity}' 2>/dev/null || true)" = on-demand ] && break
+  sleep 3
+done
+kubectl -n kube-system rollout status deploy/traefik --timeout=180s
+
 kubectl create namespace argocd --dry-run=client -o yaml | kubectl apply -f - >/dev/null
 echo ">> installing ArgoCD ${ARGOCD_VERSION}"
 # server-side apply: some ArgoCD CRDs exceed the client-side annotation size limit

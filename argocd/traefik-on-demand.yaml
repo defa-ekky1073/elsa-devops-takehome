@@ -1,0 +1,13 @@
+# k3s ships Traefik as a single-replica ingress controller and schedules it on any
+# node. In the reclaim drill that put it on the spot node being drained, so the
+# *ingress* (not the app) went down and the curl loop failed. Keep the ingress
+# controller on on-demand capacity, as you would in production.
+apiVersion: helm.cattle.io/v1
+kind: HelmChartConfig
+metadata:
+  name: traefik
+  namespace: kube-system
+spec:
+  valuesContent: |-
+    nodeSelector:
+      acme.io/capacity: on-demand
