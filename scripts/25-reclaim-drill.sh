@@ -6,21 +6,23 @@ NS=quote-api
 URL="http://k3d-elsa-serverlb/api/quote"
 LOG=$(mktemp)
 
-show() { kubectl -n $NS get pods -o wide --no-headers | awk '{print "  "$1, $3, $7}' | column -t; }
+show() { kubectl -n $NS get pods -o wide --no-headers | awk '{printf "  %-32s %-9s %s\n", $1, $3, $7}'; }
 cap() { kubectl get node "$1" -L acme.io/capacity --no-headers | awk '{print $NF}'; }
 
 kubectl -n $NS rollout status deploy/quote-api --timeout=120s
 echo ">> before drill:"; show
 
 # Victim = the spot node currently hosting the most quote-api pods.
-VICTIM=$(kubectl -n $NS get pods -o wide --no-headers | awk '{print $7}' | while read n; do
-  [ "$(cap "$n")" = spot ] && echo "$n"; done | sort | uniq -c | sort -rn | head -1 | awk '{print $2}')
+VICTIM=""
+for n in $(kubectl -n $NS get pods -o wide --no-headers | awk '{print $7}' | sort | uniq -c | sort -rn | awk '{print $2}'); do
+  if [ "$(cap "$n")" = spot ]; then VICTIM=$n; break; fi
+done
 [ -n "$VICTIM" ] || VICTIM=$(kubectl get nodes -l acme.io/capacity=spot -o jsonpath='{.items[0].metadata.name}')
 echo ">> draining spot node: $VICTIM"
 
 ( while true; do
     code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 3 "$URL" || echo 000)
-    echo "$(date +%T) $code" >> "$LOG"; sleep 0.2
+    echo "$(date +%T) $code" >> "$LOG"; sleep 1
   done ) &
 LOOP=$!
 trap 'kill $LOOP 2>/dev/null || true; kubectl uncordon "$VICTIM" >/dev/null 2>&1 || true' EXIT
