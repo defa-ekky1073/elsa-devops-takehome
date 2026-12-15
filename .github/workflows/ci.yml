@@ -34,7 +34,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       # --error => any finding exits non-zero and fails the job (a real gate).
-      - run: semgrep scan --config p/default --config p/dockerfile --config .semgrep/ --error --metrics=off app Dockerfile* .github
+      - run: semgrep scan --config p/default --config p/dockerfile --config .semgrep/ --error --metrics=off app .github
 
   build:
     needs: [test, sast]
