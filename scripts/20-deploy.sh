@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# Install ArgoCD, then deploy quote-api ONLY through an ArgoCD Application
+# that syncs charts/quote-api from the public Git repo. Idempotent.
+set -euo pipefail
+ARGOCD_VERSION="${ARGOCD_VERSION:-v3.6.6}"
+cd /workspace
+
+kubectl create namespace argocd --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+echo ">> installing ArgoCD ${ARGOCD_VERSION}"
+# server-side apply: some ArgoCD CRDs exceed the client-side annotation size limit
+kubectl apply -n argocd --server-side --force-conflicts \
+  -f "https://raw.githubusercontent.com/argoproj/argo-cd/${ARGOCD_VERSION}/manifests/install.yaml" >/dev/null
+kubectl -n argocd rollout status deploy/argocd-server --timeout=300s
+kubectl -n argocd rollout status deploy/argocd-repo-server --timeout=300s
+kubectl -n argocd rollout status statefulset/argocd-application-controller --timeout=300s
+
+echo ">> applying ArgoCD Application (GitOps source: this repo, charts/quote-api)"
+kubectl apply -f argocd/quote-api-app.yaml
+
+echo ">> waiting for Application to be Synced + Healthy"
+for i in $(seq 1 90); do
+  S=$(kubectl -n argocd get app quote-api -o jsonpath='{.status.sync.status}/{.status.health.status}' 2>/dev/null || true)
+  [ "$S" = "Synced/Healthy" ] && break
+  sleep 4
+done
+echo "   app status: $S"
+[ "$S" = "Synced/Healthy" ] || { kubectl -n argocd get app quote-api -o yaml | tail -40; exit 1; }
+
+kubectl -n quote-api rollout status deploy/quote-api --timeout=180s
+echo ">> pod placement"
+kubectl -n quote-api get pods -o wide -L app.kubernetes.io/name | awk '{print $1, $3, $7}' | column -t
+echo ">> ingress check (inside compose network; from your host use http://localhost:${HOST_PORT:-8080}/api/quote)"
+for i in $(seq 1 30); do
+  curl -fsS "http://k3d-elsa-serverlb/api/quote" && echo && exit 0
+  sleep 2
+done
+echo "ingress did not answer" >&2; exit 1
