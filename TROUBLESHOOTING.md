@@ -12,34 +12,33 @@ kubectl get pods -n troubleshoot -o wide      # all Pending, no node assigned
 kubectl get svc,endpoints -n troubleshoot     # web-svc has <none> endpoints
 ```
 
-## 1. `web` Pending: memory request 16Gi
+## 1. `web` Pending: memory request 16Gi (first thing you hit)
 - **Symptom:** pods `Pending`, never scheduled.
 - **Diagnose:** `kubectl describe pod -n troubleshoot -l app=web | grep -A5 Events` ->
   `0/5 nodes are available: ... 4 Insufficient memory`.
 - **Root cause:** `requests.memory: 16Gi` (and limit 16Gi) for an nginx serving one static file; no node has that.
 - **Fix:** requests 32Mi / limits 64Mi (nginx static serving needs a few MB).
 
-## 2. `web` bad image tag
-- **Symptom:** once schedulable, `ErrImagePull` / `ImagePullBackOff`.
-- **Diagnose:** `kubectl describe pod -n troubleshoot -l app=web` shows "manifest for nginx:1.25.99 not found".
-- **Root cause:** tag `nginx:1.25.99` does not exist.
-- **Fix:** `nginx:1.27-alpine` (a real, pinned minor tag; not `latest`).
-
-## 3. `web` probes on the wrong port
-- **Symptom:** container starts then restarts; readiness never true.
-- **Diagnose:** `kubectl describe pod` -> `Liveness probe failed: ... connection refused :8080`; `kubectl exec ... -- nginx -T | grep listen` shows nginx listens on 80.
-- **Root cause:** probes target 8080 but nginx listens on 80 (`containerPort: 80`).
-- **Fix:** probes use port 80.
-
-## 4. `web` mounts a ConfigMap that does not exist
-- **Symptom:** pod stuck `ContainerCreating`, event `MountVolume.SetUp failed ... configmap "web-conf" not found`.
-- **Diagnose:** `kubectl get cm -n troubleshoot` shows `web-config`, not `web-conf`.
+## 2. `web` mounts a ConfigMap that does not exist
+- **Symptom (observed after fixing #1):** pod stuck `ContainerCreating`; event `MountVolume.SetUp failed for volume "html" : configmap "web-conf" not found`.
+- **Diagnose:** `kubectl get events -n troubleshoot --sort-by=.lastTimestamp`, then `kubectl get cm -n troubleshoot` shows `web-config`, not `web-conf`.
 - **Root cause:** typo in the volume's `configMap.name`.
 - **Fix:** `web-config`.
 
+## 3. `web` image tag does not exist (masked by #2)
+- **Symptom:** I never saw `ImagePullBackOff`: the kubelet mounts volumes before pulling the image, so bug #2 hid this one. I found it by reading the spec (`kubectl get deploy web -n troubleshoot -o jsonpath='{..image}'`) and checking the registry: `docker manifest inspect nginx:1.25.99` -> `no such manifest`.
+- **Root cause:** tag `nginx:1.25.99` does not exist.
+- **Fix:** `nginx:1.27-alpine` (verified to exist; pinned minor tag, not `latest`).
+
+## 4. `web` probes on the wrong port
+- **Symptom (observed after fixing #1-#3):** container runs but restarts; events `Liveness probe failed: Get "http://10.42.x.x:8080/": dial tcp ...:8080: connect: connection refused` and the same for readiness; pod never Ready (`1 (10s ago)` restarts).
+- **Diagnose:** `kubectl describe pod -n troubleshoot -l app=web` (events), compared with the container's `containerPort: 80`.
+- **Root cause:** probes target 8080 but nginx listens on 80.
+- **Fix:** probes use port 80.
+
 ## 5. `web-svc` selects nothing
 - **Symptom:** `kubectl get endpoints web-svc -n troubleshoot` -> `<none>` even with healthy pods.
-- **Diagnose:** `kubectl get pods -n troubleshoot --show-labels` (label is `app=web`) vs `kubectl get svc web-svc -o jsonpath='{.spec.selector}'` (`app=webapp`).
+- **Diagnose:** `kubectl get pods -n troubleshoot --show-labels` (label is `app=web`) vs `kubectl get svc web-svc -n troubleshoot -o jsonpath='{.spec.selector}'` -> `{"app":"webapp"}`.
 - **Root cause:** selector `app: webapp` matches no pod; also `targetPort: 8080` while the container serves on 80.
 - **Fix:** selector `app: web`, `targetPort: 80`.
 
