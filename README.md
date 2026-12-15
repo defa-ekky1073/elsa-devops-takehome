@@ -92,5 +92,5 @@ Things I noticed while reading the handed-over files, and what I did:
 2. **Docker socket / Docker Desktop** must expose `/var/run/docker.sock` (default). On Linux you may need your user in the `docker` group. Give Docker >= 6 GB RAM, otherwise pods stay Pending/OOM.
 3. **Heavy parallel load through `localhost:8080`** can trip k3d's own nginx load balancer: it lists every node (including the tainted GPU node, which runs no ingress listener) as an upstream with `max_fails=1`, so refused connections disable upstreams for 10 s at a time (`no live upstreams` in `docker logs k3d-elsa-serverlb`). Load-test from inside the cluster against the Service instead.
 4. **Ingress on spot capacity.** k3s runs Traefik as a single replica on any node. In an earlier version of the drill it landed on the spot node being drained, so the ingress went down and the curl loop failed even though all quote-api replicas were fine. `argocd/traefik-on-demand.yaml` (applied by `scripts/20-deploy.sh`) pins Traefik to on-demand capacity. In production I would also run 2+ ingress replicas with a PDB.
-4. **Behind a proxy / no internet**: ArgoCD manifests and the chart are pulled from GitHub; the cluster needs outbound HTTPS.
-5. Reset everything: `docker exec elsa-toolbox k3d cluster delete elsa; docker compose down -v`.
+5. **Behind a proxy / no internet**: ArgoCD manifests and the chart are pulled from GitHub; the cluster needs outbound HTTPS.
+6. Reset everything: `docker exec elsa-toolbox k3d cluster delete elsa; docker compose down -v`.
