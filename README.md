@@ -11,7 +11,7 @@ docker compose up -d        # k3d cluster (1 server + 4 agents), nodes labelled/
 curl http://localhost:8080/api/quote
 ```
 
-Needs Docker (about 6 GB RAM free; works on amd64 and arm64). No cloud account. Host port is `8080` (override: `HOST_PORT=9090 docker compose up -d`).
+Needs Docker (about 6 GB RAM free; images are multi-arch (amd64+arm64); I tested on arm64 only). No cloud account. Host port is `8080` (override: `HOST_PORT=9090 docker compose up -d`).
 
 - Image: `ghcr.io/defa-ekky1073/quote-api:<git-sha>` (public, multi-arch). Toolbox: `ghcr.io/defa-ekky1073/devops-toolbox:latest`.
 - CI: https://github.com/defa-ekky1073/elsa-devops-takehome/actions

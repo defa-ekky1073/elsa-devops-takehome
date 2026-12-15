@@ -1,3 +1,5 @@
+# NOTE (migration repo): the two credential values below were the AWS documentation example
+# keys in the provided file; redacted here so secret scanners stay quiet. Structure unchanged.
 # =====================================================================
 # LEGACY pipeline for the quote-api service (GitLab CI).
 # Part 4 of the assignment: migrate this to GitHub Actions.
@@ -13,8 +15,8 @@ stages:
 
 variables:
   # NOTE: values below are AWS documentation examples, not live credentials.
-  AWS_ACCESS_KEY_ID: "AKIAIOSFODNN7EXAMPLE"
-  AWS_SECRET_ACCESS_KEY: "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"
+  AWS_ACCESS_KEY_ID: "<REDACTED-AWS-DOC-EXAMPLE>"
+  AWS_SECRET_ACCESS_KEY: "<REDACTED-AWS-DOC-EXAMPLE>"
   AWS_DEFAULT_REGION: "ap-southeast-1"
   IMAGE_NAME: "registry.gitlab.com/acme/quote-api"
 
