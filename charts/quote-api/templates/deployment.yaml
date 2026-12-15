@@ -1,0 +1,69 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "quote-api.name" . }}
+  labels: {{- include "quote-api.labels" . | nindent 4 }}
+spec:
+  {{- if not .Values.hpa.enabled }}
+  replicas: {{ .Values.replicaCount }}
+  {{- end }}
+  selector:
+    matchLabels: {{- include "quote-api.selector" . | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "quote-api.labels" . | nindent 8 }}
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: acme.io/capacity
+                    operator: In
+                    values: {{ toJson .Values.placement.allowedCapacities }}
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: {{ .Values.placement.spotWeight }}
+              preference:
+                matchExpressions:
+                  - key: acme.io/capacity
+                    operator: In
+                    values: [spot]
+      topologySpreadConstraints:
+        # (1) Guarantee on-demand presence. Hard, but a skew of 2 keeps it loose.
+        - maxSkew: {{ .Values.placement.capacityMaxSkew }}
+          topologyKey: acme.io/capacity
+          whenUnsatisfiable: DoNotSchedule
+          labelSelector:
+            matchLabels: {{- include "quote-api.selector" . | nindent 14 }}
+        # (2) Spread over nodes, soft so a drained node never leaves pods Pending.
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: {{- include "quote-api.selector" . | nindent 14 }}
+      containers:
+        - name: app
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - {name: http, containerPort: 8080}
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 10
+          readinessProbe:
+            httpGet: {path: /readyz, port: http}
+            periodSeconds: 5
+          resources: {{- toYaml .Values.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - {name: tmp, emptyDir: {}}

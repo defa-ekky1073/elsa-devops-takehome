@@ -1,0 +1,33 @@
+image:
+  repository: ghcr.io/defa-ekky1073/quote-api
+  tag: REPLACE_WITH_GIT_SHA   # bumped by commit (GitOps), never "latest"
+  pullPolicy: IfNotPresent
+
+replicaCount: 3 # only used when HPA is disabled
+
+resources:
+  requests: {cpu: 100m, memory: 64Mi}
+  limits: {cpu: "1", memory: 128Mi}
+
+hpa:
+  enabled: true
+  minReplicas: 3
+  maxReplicas: 8
+  targetCPUUtilizationPercentage: 60
+
+pdb:
+  minAvailable: 2
+
+ingress:
+  enabled: true
+  className: traefik
+  host: ""        # empty = match any host, so http://localhost:8080 works
+
+placement:
+  # Hard filter: only spot or on-demand nodes (keeps us off the tainted GPU node).
+  allowedCapacities: [spot, on-demand]
+  # Soft preference for spot (cost).
+  spotWeight: 100
+  # Hard spread across capacity domains. With maxSkew 2 and 3 replicas the
+  # scheduler can never put all 3 on spot, so >=1 replica lands on on-demand.
+  capacityMaxSkew: 2

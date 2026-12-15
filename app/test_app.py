@@ -2,7 +2,7 @@ import json
 import threading
 import time
 import unittest
-import urllib.request
+import http.client
 from http.server import ThreadingHTTPServer
 
 import app
@@ -14,7 +14,7 @@ class AppTest(unittest.TestCase):
         app.WORK_MS = 100
         cls.server = ThreadingHTTPServer(("127.0.0.1", 0), app.Handler)
         app._ready.set()
-        cls.base = f"http://127.0.0.1:{cls.server.server_address[1]}"
+        cls.port = cls.server.server_address[1]
         threading.Thread(target=cls.server.serve_forever, daemon=True).start()
 
     @classmethod
@@ -22,8 +22,12 @@ class AppTest(unittest.TestCase):
         cls.server.shutdown()
 
     def get(self, path):
-        with urllib.request.urlopen(self.base + path) as r:
-            return r.status, r.read().decode()
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        conn.request("GET", path)
+        r = conn.getresponse()
+        body = r.read().decode()
+        conn.close()
+        return r.status, body
 
     def test_health_and_ready(self):
         self.assertEqual(self.get("/healthz")[0], 200)
