@@ -13,6 +13,9 @@ networkPolicy:
   enabled: true
   # Only the ingress controller may reach the pods; the app makes no outbound calls.
   ingressFromNamespace: kube-system
+  # ...and only the ingress controller's pods within that namespace (k3s Traefik).
+  ingressFromPodLabels:
+    app.kubernetes.io/name: traefik
 
 resources:
   requests: {cpu: 100m, memory: 64Mi}

@@ -12,6 +12,8 @@ spec:
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: {{ .Values.networkPolicy.ingressFromNamespace }}
+          podSelector:
+            matchLabels: {{- toYaml .Values.networkPolicy.ingressFromPodLabels | nindent 14 }}
       ports:
         - {protocol: TCP, port: 8080}
   egress: [] # no outbound traffic needed

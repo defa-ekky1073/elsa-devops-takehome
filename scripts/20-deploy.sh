@@ -11,10 +11,13 @@ cd /workspace
 
 echo ">> pinning the Traefik ingress controller to on-demand capacity (so a spot drain cannot take the ingress down)"
 kubectl apply -f argocd/traefik-on-demand.yaml
+PINNED=""
 for i in $(seq 1 60); do
-  [ "$(kubectl -n kube-system get deploy traefik -o jsonpath='{.spec.template.spec.nodeSelector.acme\.io/capacity}' 2>/dev/null || true)" = on-demand ] && break
+  PINNED=$(kubectl -n kube-system get deploy traefik -o jsonpath='{.spec.template.spec.nodeSelector.acme\.io/capacity}' 2>/dev/null || true)
+  [ "$PINNED" = on-demand ] && break
   sleep 3
 done
+[ "$PINNED" = on-demand ] || { echo "Traefik did not pick up the on-demand nodeSelector (HelmChartConfig not reconciled)" >&2; kubectl -n kube-system get helmchart,helmchartconfig,job 2>&1 | tail -15 >&2; exit 1; }
 kubectl -n kube-system rollout status deploy/traefik --timeout=180s
 
 kubectl create namespace argocd --dry-run=client -o yaml | kubectl apply -f - >/dev/null
