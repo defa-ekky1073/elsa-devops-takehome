@@ -12,6 +12,9 @@ LABEL org.opencontainers.image.revision=$GIT_SHA \
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 PORT=8080
 # The app is stdlib-only: drop pip/setuptools (their vendored deps carried HIGH CVEs
 # that the Trivy gate caught) so the runtime image has no package manager.
+# Pull in fixed OS packages (glibc/openssl HIGH CVEs flagged by Trivy with fixes available).
+RUN apt-get update && apt-get -y --no-install-recommends upgrade \
+ && rm -rf /var/lib/apt/lists/*
 RUN python -m pip uninstall -y pip setuptools wheel 2>/dev/null || true \
  && useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin app
 WORKDIR /app

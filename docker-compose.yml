@@ -1,0 +1,44 @@
+# Brings up: a k3d cluster (1 server + 4 agents) and a toolbox container.
+#   docker compose up -d && ./scripts/run-all.sh
+name: elsa
+services:
+  bootstrap:
+    image: ghcr.io/defa-ekky1073/devops-toolbox:latest
+    build: ./toolbox
+    container_name: elsa-bootstrap
+    working_dir: /workspace
+    command: ["bash", "/workspace/scripts/00-bootstrap.sh"]
+    environment:
+      HOST_PORT: "${HOST_PORT:-8080}"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./:/workspace
+      - kube:/kube
+    networks: [k3d]
+    restart: "no"
+
+  toolbox:
+    image: ghcr.io/defa-ekky1073/devops-toolbox:latest
+    build: ./toolbox
+    container_name: elsa-toolbox
+    working_dir: /workspace
+    environment:
+      HOST_PORT: "${HOST_PORT:-8080}"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./scripts:/workspace/scripts
+      - ./troubleshoot:/workspace/troubleshoot
+      - ./charts:/workspace/charts
+      - ./argocd:/workspace/argocd
+      - kube:/kube
+    networks: [k3d]
+    depends_on:
+      bootstrap:
+        condition: service_completed_successfully
+
+volumes:
+  kube:
+
+networks:
+  k3d:
+    name: k3d-elsa
