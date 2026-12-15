@@ -2,6 +2,10 @@
 # Simulate a spot reclaim: drain one spot node while a curl loop hammers the
 # service through the ingress; show rescheduling; uncordon. Idempotent.
 set -euo pipefail
+
+# Allow running from the host too ("run scripts one by one"): re-exec inside the toolbox.
+if [ ! -f /.dockerenv ]; then exec docker exec -t elsa-toolbox bash "/workspace/scripts/$(basename "$0")" "$@"; fi
+
 NS=quote-api
 URL="http://k3d-elsa-serverlb/api/quote"
 LOG=$(mktemp)

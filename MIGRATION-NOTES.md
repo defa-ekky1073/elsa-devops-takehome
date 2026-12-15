@@ -17,6 +17,13 @@ Green runs: https://github.com/defa-ekky1073/elsa-devops-takehome/actions
 | Unpinned images/tools (`node:16`, `docker:20.10`, `kubectl:1.24`) | Every third-party action pinned to a **commit SHA** (with version comment); `permissions: contents: read` by default, `packages: write` only on build jobs. | Mutable tags are a supply-chain risk (Semgrep flags them). |
 | `only: master` | Triggers on PRs and pushes to `main`; push to GHCR only on `main`; `concurrency` cancels superseded runs. | PRs get test+scan feedback without publishing. |
 
+## Other problems I found in the legacy file
+- **`kubectl set image ...:latest` is a no-op**: setting the same image string leaves the pod template unchanged, so Kubernetes does not roll out. The old deploy could report success without deploying a new build. Another reason for immutable SHA tags.
+- **`only: master` on the test and scan jobs** means merge requests got no feedback, only the default branch did.
+- **`sonar.login`** is the deprecated token parameter in recent SonarQube versions, and scanner 4.6 is long out of support.
+- **`bitnami/kubectl:1.24`**: the Kubernetes version is far out of support, and (from memory, not re-checked) Bitnami withdrew its free public image catalogue in 2025, so this reference may not even pull.
+- **Test stage targets Node** (`npm install`, `node:16`); the new service is Python, so the equivalent hard-failing test step is `python -m unittest`.
+
 ## Migrating the GitLab variables/secrets for a real project
 1. **Inventory** with `Settings > CI/CD > Variables`: classify as secret / config / per-environment; note masked/protected flags.
 2. **Config (non-secret)** (`AWS_DEFAULT_REGION`, `IMAGE_NAME`) -> GitHub **Variables** (or workflow `env:`).

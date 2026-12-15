@@ -60,6 +60,8 @@ flowchart LR
 | `30-troubleshoot.sh` | Applies `broken-app.yaml`, then `fixed-app.yaml`, then runs `verify.sh` (PASS). See `TROUBLESHOOTING.md`. |
 | `run-all.sh` | Runs 20, 25, 30 in order (re-execs inside the toolbox if run from the host). |
 
+Scripts `20`, `25` and `30` can be run one by one from the host (`./scripts/20-deploy.sh`); they re-exec inside the toolbox container.
+
 Part 4 has no script: it is `.github/workflows/ci.yml` (see `MIGRATION-NOTES.md`).
 
 ## Design decisions and trade-offs
@@ -71,6 +73,16 @@ Part 4 has no script: it is `.github/workflows/ci.yml` (see `MIGRATION-NOTES.md`
 - **Compose**: a one-shot `bootstrap` service creates the cluster through the host Docker socket (k3d agents are sibling containers on the `k3d-elsa` network); `toolbox` reaches the API at `k3d-elsa-serverlb:6443`.
 - **Part 4 chosen** because it matches work I have done (CircleCI -> GitHub Actions migration). **Cut:** Part 5 (Karpenter/Cloudflare), Part 6 (k6/Prometheus/Grafana), the AWS production diagram, tracing bonus, cosign signing. Time budget: one working day.
 - **Not done / honest limits:** actions are SHA-pinned but not auto-updated (no Dependabot config); no ingress TLS; the HPA in the drill is not load-tested (Part 6 not attempted).
+
+## Notes on the provided files (handoff review)
+
+Things I noticed while reading the handed-over files, and what I did:
+
+- **`prepare.sh` and `kind`:** it picks worker nodes by testing the `node-role.kubernetes.io/control-plane` label for an empty value. k3s sets that label to `true`, so it works on k3d. `kind` sets it to an empty string, so a kind control-plane would be treated as a worker and labelled. Found by reading, not tested on kind. I kept the script unmodified (as instructed) and use k3d.
+- **`prepare.sh` assigns roles by node order**, so which agent is spot/on-demand/GPU depends on node names sorting consistently. It is stable on k3d (`agent-0..3`) and the scripts never hardcode node names.
+- **`verify.sh` reads `endpoints`**, an API deprecated since Kubernetes 1.33 in favour of EndpointSlices. It still works on the k3s version used here; left as is.
+- **`legacy.gitlab-ci.yml` assumes a Node.js app** (`npm install`, `node:16`), but the assignment lets us pick the language. I wrote the service in Python, so the test job runs `unittest` instead; see `MIGRATION-NOTES.md`.
+- **Hardcoded AWS example keys** in the legacy file are redacted in this repo's copy so secret scanners stay quiet.
 
 ## Troubleshooting on your machine
 

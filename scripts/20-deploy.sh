@@ -2,6 +2,10 @@
 # Install ArgoCD, then deploy quote-api ONLY through an ArgoCD Application
 # that syncs charts/quote-api from the public Git repo. Idempotent.
 set -euo pipefail
+
+# Allow running from the host too ("run scripts one by one"): re-exec inside the toolbox.
+if [ ! -f /.dockerenv ]; then exec docker exec -t elsa-toolbox bash "/workspace/scripts/$(basename "$0")" "$@"; fi
+
 ARGOCD_VERSION="${ARGOCD_VERSION:-v3.6.6}"
 cd /workspace
 
