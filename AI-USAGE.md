@@ -1,7 +1,7 @@
 # AI usage
 
 ## Tools and what they did
-- **Claude Code (Sonnet 5.5)**did most of the typing: the service and tests, Dockerfile, Helm chart, compose harness and scripts, the GitHub Actions workflow, the Part 3 fixes, and first drafts of the docs and `OPS-ANSWERS.md`.
+- **Claude Code (Sonnet 5.5)** did most of the typing: the service and tests, Dockerfile, Helm chart, compose harness and scripts, the GitHub Actions workflow, the Part 3 fixes, and first drafts of the docs and `OPS-ANSWERS.md`.
 - **Google Antigravity (Gemini 4 Hydrogen)** did most of the reviews: check the repo context, audit the whole repo and double-check everything. Spot gaps and suggest fixes that Claude has been missing.
 
 ## Prompts that moved things forward
