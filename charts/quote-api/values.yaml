@@ -1,6 +1,6 @@
 image:
   repository: ghcr.io/defa-ekky1073/quote-api
-  tag: d940a8fad9a3301a840b657fae58767681d7f2b1   # bumped by commit (GitOps), never "latest"
+  tag: e2019f271696ba6cfc141c3d021d29aaa394b2a2   # bumped by commit (GitOps), never "latest"
   pullPolicy: IfNotPresent
 
 replicaCount: 3 # only used when HPA is disabled

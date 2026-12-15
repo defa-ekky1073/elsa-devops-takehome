@@ -4,10 +4,10 @@
 # Runs as root on purpose: it drives the host Docker socket to create k3d containers.
 FROM debian:12-slim
 ARG TARGETARCH
-ARG KUBECTL_VERSION=v1.33.5
-ARG HELM_VERSION=v3.19.0
-ARG TERRAFORM_VERSION=1.13.3
-ARG K6_VERSION=v1.3.0
+ARG KUBECTL_VERSION=v1.31.14
+ARG HELM_VERSION=v4.3.3
+ARG TERRAFORM_VERSION=1.17.3
+ARG K6_VERSION=v2.4.0
 ARG K3D_VERSION=v5.8.3
 RUN apt-get update && apt-get -y --no-install-recommends upgrade \
  && apt-get install -y --no-install-recommends ca-certificates curl unzip jq git bash docker.io python3 \
