@@ -1,0 +1,8 @@
+rules:
+  - id: no-hardcoded-aws-key
+    languages: [generic]
+    severity: ERROR
+    message: Hardcoded AWS access key id. Use OIDC or repository secrets.
+    pattern-regex: AKIA[0-9A-Z]{16}
+    paths:
+      exclude: ["ci/legacy.gitlab-ci.yml"]

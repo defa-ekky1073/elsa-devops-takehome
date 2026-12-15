@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+.env
+*.kubeconfig
+kubeconfig*
+.DS_Store
