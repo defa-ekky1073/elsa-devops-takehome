@@ -10,7 +10,10 @@ ARG GIT_SHA=unknown
 LABEL org.opencontainers.image.revision=$GIT_SHA \
       org.opencontainers.image.source="https://github.com/defa-ekky1073/elsa-devops-takehome"
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 PORT=8080
-RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin app
+# The app is stdlib-only: drop pip/setuptools (their vendored deps carried HIGH CVEs
+# that the Trivy gate caught) so the runtime image has no package manager.
+RUN python -m pip uninstall -y pip setuptools wheel 2>/dev/null || true \
+ && useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin app
 WORKDIR /app
 COPY --from=build /src/app.py .
 USER 10001
