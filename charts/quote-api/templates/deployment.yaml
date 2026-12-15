@@ -44,7 +44,7 @@ spec:
           # Cordoned/tainted nodes must not count as empty domains, otherwise
           # cordoning both spot nodes caps on-demand at maxSkew pods and the
           # next replica stays Pending (reproduced on the cluster).
-          nodeTaintsPolicy: Respect
+          nodeTaintsPolicy: Honor
           nodeAffinityPolicy: Honor
           labelSelector:
             matchLabels: {{- include "quote-api.selector" . | nindent 14 }}
