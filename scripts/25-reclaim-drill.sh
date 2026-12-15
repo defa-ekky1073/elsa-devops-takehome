@@ -10,16 +10,16 @@ NS=quote-api
 URL="http://k3d-elsa-serverlb/api/quote"
 LOG=$(mktemp)
 
-show() { kubectl -n $NS get pods -o wide --no-headers | awk '{printf "  %-32s %-9s %s\n", $1, $3, $7}'; }
-cap() { kubectl get node "$1" -L acme.io/capacity --no-headers | awk '{print $NF}'; }
+show() { kubectl -n $NS get pods --no-headers -o custom-columns='N:.metadata.name,S:.status.phase,NODE:.spec.nodeName' | awk '{printf "  %-32s %-9s %s\n", $1, $2, $3}'; }
+cap() { kubectl get node "$1" -o jsonpath='{.metadata.labels.acme\.io/capacity}' 2>/dev/null || true; }
 
 kubectl -n $NS rollout status deploy/quote-api --timeout=120s
 echo ">> before drill:"; show
 
 # Victim = the spot node currently hosting the most quote-api pods.
 VICTIM=""
-for n in $(kubectl -n $NS get pods -o wide --no-headers | awk '{print $7}' | sort | uniq -c | sort -rn | awk '{print $2}'); do
-  if [ "$(cap "$n")" = spot ]; then VICTIM=$n; break; fi
+for n in $(kubectl -n $NS get pods -o jsonpath='{range .items[*]}{.spec.nodeName}{"\n"}{end}' | grep -v '^$' | sort | uniq -c | sort -rn | awk '{print $2}'); do
+  if [ "$(cap "$n")" = spot ]; then VICTIM=$n; break; fi  # unscheduled pods have no node and are skipped
 done
 [ -n "$VICTIM" ] || VICTIM=$(kubectl get nodes -l acme.io/capacity=spot -o jsonpath='{.items[0].metadata.name}')
 echo ">> draining spot node: $VICTIM"
@@ -29,7 +29,7 @@ echo ">> draining spot node: $VICTIM"
     echo "$(date +%T) $code" >> "$LOG"; sleep 1
   done ) &
 LOOP=$!
-trap 'kill $LOOP 2>/dev/null || true; kubectl uncordon "$VICTIM" >/dev/null 2>&1 || true' EXIT
+trap 'kill $LOOP 2>/dev/null || true; kubectl uncordon "$VICTIM" >/dev/null 2>&1 || true; rm -f "$LOG"' EXIT
 
 sleep 3
 kubectl drain "$VICTIM" --ignore-daemonsets --delete-emptydir-data --timeout=120s

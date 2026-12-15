@@ -32,7 +32,7 @@ echo "   app status: $S"
 
 kubectl -n quote-api rollout status deploy/quote-api --timeout=180s
 echo ">> pod placement"
-kubectl -n quote-api get pods -o wide -L app.kubernetes.io/name | awk '{printf "  %-32s %-9s %s\n", $1, $3, $7}'
+kubectl -n quote-api get pods --no-headers -o custom-columns='N:.metadata.name,S:.status.phase,NODE:.spec.nodeName' | awk '{printf "  %-32s %-9s %s\n", $1, $2, $3}'
 echo ">> ingress check (inside compose network; from your host use http://localhost:${HOST_PORT:-8080}/api/quote)"
 for i in $(seq 1 30); do
   curl -fsS "http://k3d-elsa-serverlb/api/quote" && echo && exit 0

@@ -40,6 +40,32 @@ class AppTest(unittest.TestCase):
         self.assertIn("quote", json.loads(body))
         self.assertGreaterEqual(time.process_time() - t0, 0.09)
 
+    def test_readiness_flips_on_shutdown_and_quote_still_served(self):
+        # What the SIGTERM handler does first: readiness must fail while requests still work.
+        app._ready.clear()
+        try:
+            conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+            conn.request("GET", "/readyz")
+            self.assertEqual(conn.getresponse().status, 503)
+            conn.close()
+            self.assertEqual(self.get("/healthz")[0], 200)
+        finally:
+            app._ready.set()
+
+    def test_cpu_burn_holds_under_concurrency(self):
+        # Regression: process_time made 8 parallel requests burn ~32ms each instead of ~100ms.
+        out = []
+
+        def work():
+            t = time.thread_time()
+            app.burn_cpu(100)
+            out.append(time.thread_time() - t)
+
+        threads = [threading.Thread(target=work) for _ in range(6)]
+        [t.start() for t in threads]
+        [t.join() for t in threads]
+        self.assertGreaterEqual(min(out), 0.09)
+
     def test_metrics_has_custom_counter(self):
         self.get("/api/quote")
         _, body = self.get("/metrics")

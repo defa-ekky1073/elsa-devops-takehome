@@ -13,6 +13,9 @@ spec:
     metadata:
       labels: {{- include "quote-api.labels" . | nindent 8 }}
     spec:
+      serviceAccountName: {{ include "quote-api.name" . }}
+      automountServiceAccountToken: false # the app never calls the Kubernetes API
+      terminationGracePeriodSeconds: {{ .Values.terminationGracePeriodSeconds }}
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001
@@ -38,6 +41,11 @@ spec:
         - maxSkew: {{ .Values.placement.capacityMaxSkew }}
           topologyKey: acme.io/capacity
           whenUnsatisfiable: DoNotSchedule
+          # Cordoned/tainted nodes must not count as empty domains, otherwise
+          # cordoning both spot nodes caps on-demand at maxSkew pods and the
+          # next replica stays Pending (reproduced on the cluster).
+          nodeTaintsPolicy: Respect
+          nodeAffinityPolicy: Honor
           labelSelector:
             matchLabels: {{- include "quote-api.selector" . | nindent 14 }}
         # (2) Spread over nodes, soft so a drained node never leaves pods Pending.
@@ -52,6 +60,10 @@ spec:
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           ports:
             - {name: http, containerPort: 8080}
+          lifecycle:
+            preStop:
+              # Give Service/Ingress endpoint removal time to propagate before SIGTERM.
+              exec: {command: ["sleep", "{{ .Values.preStopSleepSeconds }}"]}
           livenessProbe:
             httpGet: {path: /healthz, port: http}
             periodSeconds: 10

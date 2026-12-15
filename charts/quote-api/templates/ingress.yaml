@@ -6,10 +6,7 @@ metadata:
 spec:
   ingressClassName: {{ .Values.ingress.className }}
   rules:
-    - {{- if .Values.ingress.host }}
-      host: {{ .Values.ingress.host }}
-      {{- end }}
-      http:
+    - http:
         paths:
           - path: /
             pathType: Prefix
@@ -17,4 +14,7 @@ spec:
               service:
                 name: {{ include "quote-api.name" . }}
                 port: {name: http}
+      {{- if .Values.ingress.host }}
+      host: {{ .Values.ingress.host }}
+      {{- end }}
 {{- end }}

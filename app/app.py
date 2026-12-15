@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 import random
+import signal
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -29,10 +30,14 @@ _ready = threading.Event()
 
 
 def burn_cpu(ms):
-    """Spin on real CPU work (not sleep) for ~ms milliseconds."""
-    end = time.process_time() + ms / 1000.0
+    """Spin on real CPU work (not sleep) for ~ms of THIS thread's CPU time.
+
+    thread_time, not process_time: process_time sums every thread, so under
+    concurrency each request would stop early and burn far less than ms.
+    """
+    end = time.thread_time() + ms / 1000.0
     digest = b"seed"
-    while time.process_time() < end:
+    while time.thread_time() < end:
         digest = hashlib.sha256(digest).digest()
     return digest.hex()[:8]
 
@@ -80,7 +85,10 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
-        self.wfile.write(data)
+        try:
+            self.wfile.write(data)
+        except (BrokenPipeError, ConnectionResetError):
+            pass  # client went away; nothing to do
 
     def do_GET(self):
         start = time.perf_counter()
@@ -107,10 +115,20 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
 
+def begin_shutdown(server):
+    """Fail readiness first, then stop accepting and let in-flight requests finish."""
+    _ready.clear()
+    # shutdown() blocks until serve_forever() exits, so never call it from the signal handler thread.
+    threading.Thread(target=server.shutdown, daemon=True).start()
+
+
 def main():
     server = ThreadingHTTPServer(("0.0.0.0", PORT), Handler)
+    server.daemon_threads = False  # server_close() waits for in-flight request threads
+    signal.signal(signal.SIGTERM, lambda *_: begin_shutdown(server))
     _ready.set()
     server.serve_forever()
+    server.server_close()  # joins non-daemon request threads: graceful drain
 
 
 if __name__ == "__main__":

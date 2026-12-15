@@ -5,6 +5,15 @@ image:
 
 replicaCount: 3 # only used when HPA is disabled
 
+# preStop sleep (endpoint propagation) + app drain must fit in the grace period.
+preStopSleepSeconds: 5
+terminationGracePeriodSeconds: 30
+
+networkPolicy:
+  enabled: true
+  # Only the ingress controller may reach the pods; the app makes no outbound calls.
+  ingressFromNamespace: kube-system
+
 resources:
   requests: {cpu: 100m, memory: 64Mi}
   limits: {cpu: "1", memory: 128Mi}

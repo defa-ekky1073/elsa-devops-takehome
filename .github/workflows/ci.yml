@@ -9,12 +9,14 @@ on:
 permissions:
   contents: read
 
+# Never cancel a build on main: that SHA would silently never be published.
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
   IMAGE: ghcr.io/${{ github.repository_owner }}/quote-api
+  TOOLBOX: ghcr.io/${{ github.repository_owner }}/devops-toolbox
 
 jobs:
   test:
@@ -30,11 +32,17 @@ jobs:
 
   sast:
     runs-on: ubuntu-latest
-    container: semgrep/semgrep:latest
+    # Pinned by version AND digest (a mutable :latest is the same risk as a mutable action tag).
+    container: semgrep/semgrep:1.189.0@sha256:2408c330d17e5454690bb878ecbe48161ca20dca131c763128f0dc4b01e27d40
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       # --error => any finding exits non-zero and fails the job (a real gate).
-      - run: semgrep scan --config p/default --config p/dockerfile --config .semgrep/ --error --metrics=off app .github
+      # Whole repo is scanned. Excluded: files provided by the assessor (kept byte-for-byte)
+      # and the intentionally broken manifest.
+      - run: >
+          semgrep scan --config p/default --config p/dockerfile --config .semgrep/ --error --metrics=off
+          --exclude ci/legacy.gitlab-ci.yml --exclude troubleshoot/broken-app.yaml
+          --exclude troubleshoot/smoke-job.yaml --exclude troubleshoot/prepare.sh --exclude troubleshoot/verify.sh .
 
   build:
     needs: [test, sast]
@@ -47,23 +55,44 @@ jobs:
       - uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
 
-      # 1) Build a local image and scan it BEFORE anything is pushed.
-      - name: Build (local, for scanning)
+      # 1) Build each architecture locally and scan BOTH before anything is pushed.
+      #    Layers go into the Actions cache so the final push reuses exactly what was scanned.
+      - name: Build amd64 (for scanning)
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
           context: app
+          platforms: linux/amd64
           load: true
-          tags: scan-target:${{ github.sha }}
+          tags: scan-amd64:${{ github.sha }}
           build-args: GIT_SHA=${{ github.sha }}
-      - name: Trivy gate (HIGH/CRITICAL fails the build)
+          cache-from: type=gha,scope=quote-api-amd64
+          cache-to: type=gha,scope=quote-api-amd64,mode=max
+      - name: Trivy gate amd64 (HIGH/CRITICAL fails the build)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
-          image-ref: scan-target:${{ github.sha }}
+          image-ref: scan-amd64:${{ github.sha }}
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+      - name: Build arm64 (for scanning)
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: app
+          platforms: linux/arm64
+          load: true
+          tags: scan-arm64:${{ github.sha }}
+          build-args: GIT_SHA=${{ github.sha }}
+          cache-from: type=gha,scope=quote-api-arm64
+          cache-to: type=gha,scope=quote-api-arm64,mode=max
+      - name: Trivy gate arm64 (HIGH/CRITICAL fails the build)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: scan-arm64:${{ github.sha }}
           severity: HIGH,CRITICAL
           ignore-unfixed: true
           exit-code: "1"
 
-      # 2) Only a scanned image is pushed, multi-arch, tagged with the git SHA.
+      # 2) Only scanned images are pushed: multi-arch, tagged with the git SHA, built from the same cache.
       - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
         if: github.event_name == 'push'
         with:
@@ -86,13 +115,15 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           build-args: GIT_SHA=${{ github.sha }}
+          cache-from: |
+            type=gha,scope=quote-api-amd64
+            type=gha,scope=quote-api-arm64
           provenance: true
           sbom: true
 
   toolbox:
     # Publishes the compose toolbox image so reviewers pull instead of build.
     needs: [test, sast]
-    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -101,7 +132,40 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      - name: Build amd64 (for scanning)
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: toolbox
+          platforms: linux/amd64
+          load: true
+          tags: scan-toolbox-amd64:${{ github.sha }}
+          cache-from: type=gha,scope=toolbox-amd64
+          cache-to: type=gha,scope=toolbox-amd64,mode=max
+      - name: Trivy gate toolbox amd64
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: scan-toolbox-amd64:${{ github.sha }}
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+      - name: Build arm64 (for scanning)
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: toolbox
+          platforms: linux/arm64
+          load: true
+          tags: scan-toolbox-arm64:${{ github.sha }}
+          cache-from: type=gha,scope=toolbox-arm64
+          cache-to: type=gha,scope=toolbox-arm64,mode=max
+      - name: Trivy gate toolbox arm64
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: scan-toolbox-arm64:${{ github.sha }}
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
       - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        if: github.event_name == 'push'
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -110,7 +174,10 @@ jobs:
         with:
           context: toolbox
           platforms: linux/amd64,linux/arm64
-          push: true
+          push: ${{ github.event_name == 'push' }}
           tags: |
-            ghcr.io/${{ github.repository_owner }}/devops-toolbox:latest
-            ghcr.io/${{ github.repository_owner }}/devops-toolbox:${{ github.sha }}
+            ${{ env.TOOLBOX }}:latest
+            ${{ env.TOOLBOX }}:${{ github.sha }}
+          cache-from: |
+            type=gha,scope=toolbox-amd64
+            type=gha,scope=toolbox-arm64

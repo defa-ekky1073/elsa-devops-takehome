@@ -3,7 +3,8 @@ FROM python:3.13-slim AS build
 WORKDIR /src
 COPY app.py .
 # Byte-compile in the build stage; the app has no third-party dependencies.
-RUN python -m compileall -q app.py
+# -b writes app.pyc next to the source (not in __pycache__) so the runtime stage ships bytecode only.
+RUN python -m compileall -b -q app.py && test -f app.pyc
 
 FROM python:3.13-slim
 ARG GIT_SHA=unknown
@@ -18,8 +19,8 @@ RUN apt-get update && apt-get -y --no-install-recommends upgrade \
 RUN python -m pip uninstall -y pip setuptools wheel 2>/dev/null || true \
  && useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin app
 WORKDIR /app
-COPY --from=build /src/app.py .
+COPY --from=build /src/app.pyc .
 USER 10001
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=3s CMD ["python","-c","import urllib.request;urllib.request.urlopen('http://127.0.0.1:8080/healthz')"]
-CMD ["python", "app.py"]
+CMD ["python", "app.pyc"]

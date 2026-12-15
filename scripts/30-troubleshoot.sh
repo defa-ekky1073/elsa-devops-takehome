@@ -6,6 +6,8 @@ set -euo pipefail
 if [ ! -f /.dockerenv ]; then exec docker exec -t elsa-toolbox bash "/workspace/scripts/$(basename "$0")" "$@"; fi
 
 cd /workspace
+# Start from the true broken state: a previous run leaves the allow-policies behind.
+kubectl delete namespace troubleshoot --ignore-not-found --wait=true >/dev/null
 kubectl apply -f troubleshoot/broken-app.yaml >/dev/null
 echo ">> applying fixes (troubleshoot/fixed-app.yaml)"
 kubectl apply -f troubleshoot/fixed-app.yaml
