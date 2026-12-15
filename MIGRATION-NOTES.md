@@ -17,6 +17,12 @@ Green runs: https://github.com/defa-ekky1073/elsa-devops-takehome/actions
 | Unpinned images/tools (`node:16`, `docker:20.10`, `kubectl:1.24`) | Every third-party action pinned to a **commit SHA** (with version comment); `permissions: contents: read` by default, `packages: write` only on build jobs. | Mutable tags are a supply-chain risk (Semgrep flags them). |
 | `only: master` | Triggers on PRs and pushes to `main`; push to GHCR only on `main`; `concurrency` cancels superseded runs. | PRs get test+scan feedback without publishing. |
 
+## Later hardening of the new pipeline
+- Semgrep runs from a **pinned image (version + digest)** over the whole repo; only assessor-provided files and the intentionally broken manifest are excluded.
+- **Both architectures** (amd64, arm64) are built, scanned with Trivy and cached before anything is pushed; the final multi-arch push reuses those cached layers.
+- The toolbox image is published through the same flow: binaries verified against publisher SHA256 files at build time, a hard Trivy gate on OS packages, and a report-only scan of the bundled third-party Go binaries (fixes there need upstream releases).
+- `cancel-in-progress` no longer cancels builds on `main`, so every commit's SHA image is published.
+
 ## Other problems I found in the legacy file
 - **`kubectl set image ...:latest` is a no-op**: setting the same image string leaves the pod template unchanged, so Kubernetes does not roll out. The old deploy could report success without deploying a new build. Another reason for immutable SHA tags.
 - **`only: master` on the test and scan jobs** means merge requests got no feedback, only the default branch did.
